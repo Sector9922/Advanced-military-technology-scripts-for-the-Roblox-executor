@@ -1,0 +1,949 @@
+--==================================================================
+-- AEGIS v7 // Horizontal Tactical HUD (Radar + Aimbot)
+-- Pure ASCII (No UTF-8 symbols) - Mobile & PC Compatible
+--==================================================================
+
+if getgenv and getgenv().AegisHUD and getgenv().AegisHUD.Destroy then
+    pcall(getgenv().AegisHUD.Destroy)
+end
+
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService     = game:GetService("TweenService")
+local Workspace        = game:GetService("Workspace")
+
+local LP     = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+if not Camera then
+    repeat task.wait(0.05) until Workspace.CurrentCamera
+    Camera = Workspace.CurrentCamera
+end
+
+-- CONFIG
+local CONFIG = {
+    RadarRange        = 160,
+    ThreatRange       = 75,
+    SweepSpeed        = 1.4,
+    AimSmoothing      = 0.18,
+    AimPart           = "Head",
+    TeamCheck         = true,
+    AimMaxDistance    = 550,
+    AutoLockOnMissing = true,
+    PanelW            = 660,
+    PanelH            = 290,
+}
+
+-- COLORS
+local C = {
+    bg      = Color3.fromRGB(3, 10, 16),
+    panel   = Color3.fromRGB(6, 18, 26),
+    card    = Color3.fromRGB(9, 26, 36),
+    btn     = Color3.fromRGB(12, 38, 50),
+    btnOn   = Color3.fromRGB(0, 75, 90),
+    accent  = Color3.fromRGB(0, 229, 255),
+    accent2 = Color3.fromRGB(0, 255, 170),
+    danger  = Color3.fromRGB(255, 75, 95),
+    warn    = Color3.fromRGB(255, 195, 45),
+    text    = Color3.fromRGB(200, 242, 255),
+    dim     = Color3.fromRGB(95, 150, 170),
+    line    = Color3.fromRGB(0, 130, 160),
+}
+
+local function inst(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    if parent then o.Parent = parent end
+    return o
+end
+
+local function cornerBrackets(parent, color)
+    local len, thick = 11, 2
+    local h = {
+        {UDim2.new(0, 0, 0, 0)},
+        {UDim2.new(1, -len, 0, 0)},
+        {UDim2.new(0, 0, 1, -thick)},
+        {UDim2.new(1, -len, 1, -thick)},
+    }
+    for _, p in ipairs(h) do
+        inst("Frame", {
+            Size = UDim2.new(0, len, 0, thick),
+            Position = p[1],
+            BackgroundColor3 = color,
+            BackgroundTransparency = 0.2,
+            BorderSizePixel = 0,
+            ZIndex = 5,
+        }, parent)
+    end
+    local v = {
+        {UDim2.new(0, 0, 0, 0)},
+        {UDim2.new(1, -thick, 0, 0)},
+        {UDim2.new(0, 0, 1, -len)},
+        {UDim2.new(1, -thick, 1, -len)},
+    }
+    for _, p in ipairs(v) do
+        inst("Frame", {
+            Size = UDim2.new(0, thick, 0, len),
+            Position = p[1],
+            BackgroundColor3 = color,
+            BackgroundTransparency = 0.2,
+            BorderSizePixel = 0,
+            ZIndex = 5,
+        }, parent)
+    end
+end
+
+local pg = LP:WaitForChild("PlayerGui")
+local gui = inst("ScreenGui", {
+    Name = "AegisHUD_v7",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    DisplayOrder = 50,
+    Enabled = true,
+}, pg)
+
+local W, H = CONFIG.PanelW, CONFIG.PanelH
+local panel = inst("Frame", {
+    Size = UDim2.new(0, W, 0, H),
+    Position = UDim2.new(0.5, -W/2, 0, 70),
+    BackgroundColor3 = C.panel,
+    BackgroundTransparency = 0.06,
+    BorderSizePixel = 0,
+    Active = true,
+}, gui)
+inst("UICorner", { CornerRadius = UDim.new(0, 12) }, panel)
+inst("UIStroke", { Color = C.accent, Thickness = 1.6, Transparency = 0.4 }, panel)
+cornerBrackets(panel, C.accent)
+
+local uiScale = inst("UIScale", { Scale = 1 }, panel)
+local function refreshScale()
+    local ok, vp = pcall(function() return Camera.ViewportSize end)
+    if ok and vp and vp.X > 0 then
+        uiScale.Scale = math.clamp(vp.X / (W + 60), 0.52, 1)
+    end
+end
+refreshScale()
+
+-- HEADER
+local header = inst("Frame", {
+    Size = UDim2.new(1, 0, 0, 32),
+    BackgroundColor3 = C.accent,
+    BackgroundTransparency = 0.86,
+    BorderSizePixel = 0,
+    Active = true,
+}, panel)
+inst("UICorner", { CornerRadius = UDim.new(0, 12) }, header)
+
+inst("TextLabel", {
+    Size = UDim2.new(0, 240, 1, 0),
+    Position = UDim2.new(0, 12, 0, 0),
+    BackgroundTransparency = 1,
+    Text = "[ AEGIS // TACTICAL HUD ]",
+    Font = Enum.Font.Code,
+    TextSize = 13,
+    TextColor3 = C.accent,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, header)
+
+local dragGrip = inst("TextLabel", {
+    Size = UDim2.new(0, 160, 1, 0),
+    Position = UDim2.new(0.5, -80, 0, 0),
+    BackgroundTransparency = 1,
+    Text = "= DRAG TO MOVE =",
+    Font = Enum.Font.Code,
+    TextSize = 11,
+    TextColor3 = C.dim,
+    TextXAlignment = Enum.TextXAlignment.Center,
+}, header)
+
+local headerRight = inst("TextLabel", {
+    Size = UDim2.new(0, 220, 1, 0),
+    Position = UDim2.new(1, -232, 0, 0),
+    BackgroundTransparency = 1,
+    Text = "SYS: LIVE | TGT: 00",
+    Font = Enum.Font.Code,
+    TextSize = 11,
+    TextColor3 = C.accent2,
+    TextXAlignment = Enum.TextXAlignment.Right,
+}, header)
+
+-- LEFT: RADAR
+local radarSection = inst("Frame", {
+    Size = UDim2.new(0, 250, 1, -36),
+    Position = UDim2.new(0, 8, 0, 34),
+    BackgroundTransparency = 1,
+}, panel)
+
+local RSIZE = 212
+local radarCenter = inst("Frame", {
+    Size = UDim2.new(0, RSIZE, 0, RSIZE),
+    Position = UDim2.new(0.5, -RSIZE/2, 0, 16),
+    BackgroundColor3 = C.bg,
+    BackgroundTransparency = 0.12,
+    BorderSizePixel = 0,
+}, radarSection)
+inst("UICorner", { CornerRadius = UDim.new(1, 0) }, radarCenter)
+inst("UIStroke", { Color = C.accent, Thickness = 1.8, Transparency = 0.25 }, radarCenter)
+
+for i = 1, 3 do
+    local r = RSIZE * (i / 3)
+    local ring = inst("Frame", {
+        Size = UDim2.new(0, r, 0, r),
+        Position = UDim2.new(0.5, -r/2, 0.5, -r/2),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+    }, radarCenter)
+    inst("UICorner", { CornerRadius = UDim.new(1, 0) }, ring)
+    inst("UIStroke", { Color = C.accent, Thickness = 1, Transparency = 0.78 }, ring)
+end
+
+inst("Frame", {
+    Size = UDim2.new(1, -10, 0, 1), Position = UDim2.new(0, 5, 0.5, 0),
+    BackgroundColor3 = C.accent, BackgroundTransparency = 0.82, BorderSizePixel = 0,
+}, radarCenter)
+inst("Frame", {
+    Size = UDim2.new(0, 1, 1, -10), Position = UDim2.new(0.5, 0, 0, 5),
+    BackgroundColor3 = C.accent, BackgroundTransparency = 0.82, BorderSizePixel = 0,
+}, radarCenter)
+
+local tickContainer = inst("Frame", {
+    Size = UDim2.new(0, 0, 0, 0),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    BackgroundTransparency = 1,
+}, radarSection)
+local tickRadius = RSIZE / 2 + 6
+for i = 0, 35 do
+    local ang = math.rad(i * 10)
+    local major = (i % 9 == 0)
+    inst("Frame", {
+        Size = UDim2.new(0, major and 2 or 1, 0, major and 9 or 5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0, math.sin(ang)*tickRadius, 0, -math.cos(ang)*tickRadius),
+        BackgroundColor3 = major and C.accent2 or C.line,
+        BackgroundTransparency = major and 0.15 or 0.55,
+        BorderSizePixel = 0,
+        Rotation = i * 10,
+    }, tickContainer)
+end
+
+local selfDot = inst("Frame", {
+    Size = UDim2.new(0, 8, 0, 8),
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    BackgroundColor3 = C.accent2,
+    BorderSizePixel = 0,
+}, radarCenter)
+inst("UICorner", { CornerRadius = UDim.new(1, 0) }, selfDot)
+
+local sweepPivot = inst("Frame", {
+    Size = UDim2.new(0, 0, 0, 0),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    BackgroundTransparency = 1,
+}, radarCenter)
+for i = 1, 7 do
+    inst("Frame", {
+        Size = UDim2.new(0, 2, 0, RSIZE/2 - 4),
+        AnchorPoint = Vector2.new(0.5, 1),
+        Position = UDim2.new(0, 0, 0, 0),
+        BackgroundColor3 = C.accent,
+        BackgroundTransparency = 0.10 + (i - 1) * 0.11,
+        BorderSizePixel = 0,
+        Rotation = (i - 1) * 3.2,
+    }, sweepPivot)
+end
+
+local targetRing = inst("Frame", {
+    Size = UDim2.new(0, 18, 0, 18),
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    Visible = false,
+}, radarCenter)
+inst("UICorner", { CornerRadius = UDim.new(1, 0) }, targetRing)
+inst("UIStroke", { Color = C.accent2, Thickness = 2, Transparency = 0.1 }, targetRing)
+
+-- MIDDLE: TELEMETRY
+local midSection = inst("Frame", {
+    Size = UDim2.new(0, 195, 1, -40),
+    Position = UDim2.new(0, 262, 0, 38),
+    BackgroundTransparency = 1,
+}, panel)
+
+inst("Frame", {
+    Size = UDim2.new(0, 1, 0.82, 0), Position = UDim2.new(0, 258, 0.09, 0),
+    BackgroundColor3 = C.line, BackgroundTransparency = 0.35, BorderSizePixel = 0,
+}, panel)
+inst("Frame", {
+    Size = UDim2.new(0, 1, 0.82, 0), Position = UDim2.new(1, -204, 0.09, 0),
+    BackgroundColor3 = C.line, BackgroundTransparency = 0.35, BorderSizePixel = 0,
+}, panel)
+
+inst("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1,
+    Text = "> THREAT TELEMETRY",
+    Font = Enum.Font.Code, TextSize = 11, TextColor3 = C.accent,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, midSection)
+
+local nearCard = inst("Frame", {
+    Size = UDim2.new(1, 0, 0, 62), Position = UDim2.new(0, 0, 0, 20),
+    BackgroundColor3 = C.card, BackgroundTransparency = 0.15, BorderSizePixel = 0,
+}, midSection)
+inst("UICorner", { CornerRadius = UDim.new(0, 6) }, nearCard)
+inst("UIStroke", { Color = C.line, Thickness = 1, Transparency = 0.4 }, nearCard)
+
+local nearName = inst("TextLabel", {
+    Size = UDim2.new(1, -16, 0, 20), Position = UDim2.new(0, 10, 0, 5),
+    BackgroundTransparency = 1, Text = "NEAREST: NONE",
+    Font = Enum.Font.Code, TextSize = 12, TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, nearCard)
+local nearInfo = inst("TextLabel", {
+    Size = UDim2.new(1, -16, 0, 16), Position = UDim2.new(0, 10, 0, 24),
+    BackgroundTransparency = 1, Text = "DIST: -- | DIR: --",
+    Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.dim,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, nearCard)
+local nearBarBg = inst("Frame", {
+    Size = UDim2.new(1, -20, 0, 8), Position = UDim2.new(0, 10, 1, -13),
+    BackgroundColor3 = Color3.fromRGB(15, 42, 54), BorderSizePixel = 0,
+}, nearCard)
+inst("UICorner", { CornerRadius = UDim.new(1, 0) }, nearBarBg)
+local nearBar = inst("Frame", {
+    Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = C.danger, BorderSizePixel = 0,
+}, nearBarBg)
+inst("UICorner", { CornerRadius = UDim.new(1, 0) }, nearBar)
+
+inst("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 88),
+    BackgroundTransparency = 1, Text = "> SIGNAL ACTIVITY",
+    Font = Enum.Font.Code, TextSize = 11, TextColor3 = C.accent,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, midSection)
+
+local graphFrame = inst("Frame", {
+    Size = UDim2.new(1, 0, 0, 54), Position = UDim2.new(0, 0, 0, 105),
+    BackgroundColor3 = C.bg, BackgroundTransparency = 0.25, BorderSizePixel = 0,
+}, midSection)
+inst("UICorner", { CornerRadius = UDim.new(0, 6) }, graphFrame)
+inst("UIStroke", { Color = C.line, Thickness = 1, Transparency = 0.5 }, graphFrame)
+
+local bars = {}
+local BAR_COUNT = 16
+for i = 1, BAR_COUNT do
+    local bw, gap = 6, 4
+    bars[i] = inst("Frame", {
+        Size = UDim2.new(0, bw, 0, 4),
+        Position = UDim2.new(0, 8 + (i-1)*(bw+gap), 1, -6),
+        AnchorPoint = Vector2.new(0, 1),
+        BackgroundColor3 = C.accent,
+        BorderSizePixel = 0,
+    }, graphFrame)
+end
+
+local lockCard = inst("Frame", {
+    Size = UDim2.new(1, 0, 0, 54), Position = UDim2.new(0, 0, 0, 167),
+    BackgroundColor3 = C.card, BackgroundTransparency = 0.12, BorderSizePixel = 0,
+}, midSection)
+inst("UICorner", { CornerRadius = UDim.new(0, 6) }, lockCard)
+local lockStroke = inst("UIStroke", { Color = C.dim, Thickness = 1, Transparency = 0.4 }, lockCard)
+inst("TextLabel", {
+    Size = UDim2.new(1, -16, 0, 14), Position = UDim2.new(0, 10, 0, 4),
+    BackgroundTransparency = 1, Text = "LOCKED TARGET",
+    Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.dim,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, lockCard)
+local lockName = inst("TextLabel", {
+    Size = UDim2.new(1, -16, 0, 20), Position = UDim2.new(0, 10, 0, 18),
+    BackgroundTransparency = 1, Text = "--",
+    Font = Enum.Font.Code, TextSize = 13, TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, lockCard)
+local lockDist = inst("TextLabel", {
+    Size = UDim2.new(1, -16, 0, 14), Position = UDim2.new(0, 10, 0, 36),
+    BackgroundTransparency = 1, Text = "DIST: --",
+    Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.dim,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, lockCard)
+
+-- RIGHT: CONTROLS
+local rightSection = inst("Frame", {
+    Size = UDim2.new(0, 190, 1, -40),
+    Position = UDim2.new(1, -198, 0, 38),
+    BackgroundTransparency = 1,
+}, panel)
+
+inst("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1,
+    Text = "> AIMBOT MODULE",
+    Font = Enum.Font.Code, TextSize = 11, TextColor3 = C.accent,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, rightSection)
+
+local toggleBtn = inst("TextButton", {
+    Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0, 22),
+    BackgroundColor3 = C.btn, BorderSizePixel = 0,
+    Text = "AIMBOT : OFF", Font = Enum.Font.Code, TextSize = 13,
+    TextColor3 = C.text, AutoButtonColor = false, Active = true,
+}, rightSection)
+inst("UICorner", { CornerRadius = UDim.new(0, 8) }, toggleBtn)
+local toggleStroke = inst("UIStroke", { Color = C.line, Thickness = 1.6 }, toggleBtn)
+local toggleDot = inst("Frame", {
+    Size = UDim2.new(0, 8, 0, 8), Position = UDim2.new(1, -18, 0.5, -4),
+    BackgroundColor3 = C.danger, BorderSizePixel = 0,
+}, toggleBtn)
+inst("UICorner", { CornerRadius = UDim.new(1, 0) }, toggleDot)
+
+local lockBtn = inst("TextButton", {
+    Size = UDim2.new(1, 0, 0, 36), Position = UDim2.new(0, 0, 0, 68),
+    BackgroundColor3 = C.btn, BorderSizePixel = 0,
+    Text = "LOCK NEAREST", Font = Enum.Font.Code, TextSize = 12,
+    TextColor3 = C.accent, AutoButtonColor = false, Active = true,
+}, rightSection)
+inst("UICorner", { CornerRadius = UDim.new(0, 8) }, lockBtn)
+inst("UIStroke", { Color = C.accent, Thickness = 1.4, Transparency = 0.3 }, lockBtn)
+
+local clearBtn = inst("TextButton", {
+    Size = UDim2.new(1, 0, 0, 32), Position = UDim2.new(0, 0, 0, 110),
+    BackgroundColor3 = C.btn, BorderSizePixel = 0,
+    Text = "CLEAR TARGET", Font = Enum.Font.Code, TextSize = 11,
+    TextColor3 = C.text, AutoButtonColor = false, Active = true,
+}, rightSection)
+inst("UICorner", { CornerRadius = UDim.new(0, 8) }, clearBtn)
+inst("UIStroke", { Color = C.line, Thickness = 1.2 }, clearBtn)
+
+local teamLabel = inst("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 15), Position = UDim2.new(0, 0, 0, 150),
+    BackgroundTransparency = 1, Text = "TEAM COLORS: AUTO",
+    Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.dim,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, rightSection)
+local statusLine = inst("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 15), Position = UDim2.new(0, 0, 0, 165),
+    BackgroundTransparency = 1, Text = "AUTO-LOCK: ON",
+    Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.dim,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, rightSection)
+
+local gaugeBg = inst("Frame", {
+    Size = UDim2.new(0, 50, 0, 50), Position = UDim2.new(1, -52, 0, 186),
+    BackgroundColor3 = C.bg, BackgroundTransparency = 0.1, BorderSizePixel = 0,
+}, rightSection)
+inst("UICorner", { CornerRadius = UDim.new(1, 0) }, gaugeBg)
+local gaugeStroke = inst("UIStroke", { Color = C.line, Thickness = 2, Transparency = 0.25 }, gaugeBg)
+local gaugeTxt = inst("TextLabel", {
+    Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+    Text = "0%", Font = Enum.Font.Code, TextSize = 12, TextColor3 = C.accent2,
+}, gaugeBg)
+
+inst("TextLabel", {
+    Size = UDim2.new(0, 125, 0, 54), Position = UDim2.new(0, 0, 0, 184),
+    BackgroundTransparency = 1,
+    Text = "Tap LOCK NEAREST\nor tap enemy / blip.\nCLEAR to release.",
+    Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.dim,
+    TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Top,
+}, rightSection)
+
+-- RETICLE
+local reticle = inst("Frame", {
+    Size = UDim2.new(0, 24, 0, 24),
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    BackgroundTransparency = 1, Visible = false,
+}, gui)
+inst("Frame", { Size = UDim2.new(0, 9, 0, 2), Position = UDim2.new(0, 0, 0.5, -1), BackgroundColor3 = C.accent2, BorderSizePixel = 0 }, reticle)
+inst("Frame", { Size = UDim2.new(0, 2, 0, 9), Position = UDim2.new(0.5, -1, 0, 0), BackgroundColor3 = C.accent2, BorderSizePixel = 0 }, reticle)
+
+-- NOTIFICATION
+local notif = inst("Frame", {
+    Size = UDim2.new(0, 420, 0, 60),
+    Position = UDim2.new(0.5, -210, 0, -70),
+    BackgroundColor3 = Color3.fromRGB(30, 7, 12),
+    BackgroundTransparency = 0.06, BorderSizePixel = 0, Visible = false,
+}, gui)
+inst("UICorner", { CornerRadius = UDim.new(0, 10) }, notif)
+local notifStroke = inst("UIStroke", { Color = C.danger, Thickness = 2, Transparency = 0.15 }, notif)
+inst("Frame", { Size = UDim2.new(0, 6, 1, 0), BackgroundColor3 = C.danger, BorderSizePixel = 0 }, notif)
+
+local notifTitle = inst("TextLabel", {
+    Size = UDim2.new(1, -24, 0, 24), Position = UDim2.new(0, 16, 0, 6),
+    BackgroundTransparency = 1, Text = "! THREAT DETECTED",
+    Font = Enum.Font.Code, TextSize = 14, TextColor3 = C.danger,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, notif)
+local notifSub = inst("TextLabel", {
+    Size = UDim2.new(1, -24, 0, 20), Position = UDim2.new(0, 16, 0, 30),
+    BackgroundTransparency = 1, Text = "--",
+    Font = Enum.Font.Code, TextSize = 12, TextColor3 = C.text,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, notif)
+
+-- STATE
+local notifShown    = false
+local isDragging    = false
+local dragStartPos  = Vector2.new(0, 0)
+local panelStartPos = UDim2.new(0, 0, 0, 0)
+local camScriptable = false
+local camOffset     = nil
+local aimbotOn      = false
+local aimTarget     = nil
+local blips         = {}
+local teamMode      = false
+local T             = 0
+local running       = true
+
+local function showNotif(t, s, c)
+    notifTitle.Text = t
+    notifSub.Text   = s
+    if c then notifStroke.Color = c end
+    if not notifShown then
+        notifShown = true
+        notif.Visible = true
+        TweenService:Create(notif, TweenInfo.new(0.22), {
+            Position = UDim2.new(0.5, -210, 0, 28)
+        }):Play()
+    end
+end
+
+local function hideNotif()
+    if notifShown then
+        notifShown = false
+        local tw = TweenService:Create(notif, TweenInfo.new(0.22), {
+            Position = UDim2.new(0.5, -210, 0, -70)
+        })
+        tw:Play()
+        tw.Completed:Connect(function()
+            if not notifShown then notif.Visible = false end
+        end)
+    end
+end
+
+local function getHRP(plr)
+    local ch = plr and plr.Character
+    return ch and ch:FindFirstChild("HumanoidRootPart")
+end
+
+local function getAimPart(plr)
+    local ch = plr and plr.Character
+    if not ch then return nil end
+    return ch:FindFirstChild(CONFIG.AimPart) or ch:FindFirstChild("HumanoidRootPart")
+end
+
+local function isEnemy(plr)
+    if plr == LP then return false end
+    if CONFIG.TeamCheck and plr.Team and LP.Team and plr.Team == LP.Team then
+        return false
+    end
+    local ch = plr.Character
+    if not ch then return false end
+    local hum = ch:FindFirstChildOfClass("Humanoid")
+    if hum and hum.Health <= 0 then return false end
+    return true
+end
+
+local function updateLockCard()
+    if aimTarget and aimTarget.Parent then
+        local part = getAimPart(aimTarget)
+        if part then
+            local d = (part.Position - Camera.CFrame.Position).Magnitude
+            lockName.Text = aimTarget.Name
+            lockName.TextColor3 = C.accent2
+            lockDist.Text = string.format("DIST: %d st | LOCKED", math.floor(d))
+            lockStroke.Color = C.accent2
+            return
+        end
+    end
+    lockName.
+        lockName.Text = "--"
+    lockName.TextColor3 = C.text
+    lockDist.Text = "DIST: --"
+    lockStroke.Color = C.line
+end
+
+local function setCameraScriptable(state)
+    if camScriptable == state then return end
+    camScriptable = state
+    if state then
+        local hrp = getHRP(LP)
+        camOffset = hrp and (Camera.CFrame.Position - hrp.Position) or Vector3.new(0, 5, 10)
+        Camera.CameraType = Enum.CameraType.Scriptable
+    else
+        camOffset = nil
+        Camera.CameraType = Enum.CameraType.Custom
+    end
+end
+
+local function detectTeamMode()
+    local teams = {}
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr.Team then teams[plr.Team] = true end
+    end
+    local count = 0
+    for _ in pairs(teams) do count += 1 end
+    return count >= 2
+end
+
+teamMode = detectTeamMode()
+teamLabel.Text = "TEAM COLORS: " .. (teamMode and "ACTIVE" or "THREAT")
+teamLabel.TextColor3 = teamMode and C.accent2 or C.dim
+
+local function getBlip(plr)
+    local b = blips[plr]
+    if not b then
+        b = inst("Frame", {
+            Size = UDim2.new(0, 10, 0, 10),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, 0),
+            BackgroundColor3 = C.danger, BorderSizePixel = 0,
+            Visible = false, Active = true, ZIndex = 3,
+        }, radarCenter)
+        inst("UICorner", { CornerRadius = UDim.new(1, 0) }, b)
+        inst("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.4 }, b)
+        b.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+               or input.UserInputType == Enum.UserInputType.Touch then
+                if isEnemy(plr) then
+                    aimTarget = plr
+                    updateLockCard()
+                end
+            end
+        end)
+        blips[plr] = b
+    end
+    return b
+end
+
+-- DRAG SYSTEM (WORKS FOR TOUCH AND MOUSE)
+local function startDrag(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+       or input.UserInputType == Enum.UserInputType.Touch then
+        isDragging = true
+        dragStartPos = Vector2.new(input.Position.X, input.Position.Y)
+        panelStartPos = panel.Position
+    end
+end
+
+header.InputBegan:Connect(startDrag)
+dragGrip.InputBegan:Connect(startDrag)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+       or input.UserInputType == Enum.UserInputType.Touch then
+        isDragging = false
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if not isDragging then return end
+    if input.UserInputType == Enum.UserInputType.MouseMovement
+       or input.UserInputType == Enum.UserInputType.Touch then
+        local cur = Vector2.new(input.Position.X, input.Position.Y)
+        local delta = cur - dragStartPos
+        local s = uiScale.Scale > 0 and uiScale.Scale or 1
+        local nx = panelStartPos.X.Offset + (delta.X / s)
+        local ny = panelStartPos.Y.Offset + (delta.Y / s)
+        panel.Position = UDim2.new(panelStartPos.X.Scale, nx, panelStartPos.Y.Scale, ny)
+    end
+end)
+
+local function bindButton(btn, fn)
+    local last = 0
+    local function trigger()
+        local now = os.clock()
+        if now - last < 0.12 then return end
+        last = now
+        fn()
+    end
+    btn.MouseButton1Click:Connect(trigger)
+    btn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch then
+            trigger()
+        end
+    end)
+end
+
+bindButton(toggleBtn, function()
+    aimbotOn = not aimbotOn
+    toggleBtn.Text = "AIMBOT : " .. (aimbotOn and "ON" or "OFF")
+    toggleBtn.BackgroundColor3 = aimbotOn and C.btnOn or C.btn
+    toggleBtn.TextColor3 = aimbotOn and C.accent or C.text
+    toggleStroke.Color = aimbotOn and C.accent or C.line
+    toggleDot.BackgroundColor3 = aimbotOn and C.accent2 or C.danger
+    reticle.Visible = aimbotOn
+    if not aimbotOn then
+        aimTarget = nil
+        setCameraScriptable(false)
+        updateLockCard()
+    end
+end)
+
+local function findNearestEnemy(myPos)
+    local best, bd = nil, math.huge
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if isEnemy(plr) then
+            local hrp = getHRP(plr)
+            if hrp then
+                local d = (hrp.Position - myPos).Magnitude
+                if d < bd then bd = d; best = plr end
+            end
+        end
+    end
+    return best, bd
+end
+
+bindButton(lockBtn, function()
+    local myHRP = getHRP(LP)
+    if not myHRP then return end
+    local best = findNearestEnemy(myHRP.Position)
+    if best then
+        aimTarget = best
+        updateLockCard()
+    end
+end)
+
+bindButton(clearBtn, function()
+    aimTarget = nil
+    setCameraScriptable(false)
+    updateLockCard()
+end)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+       or input.UserInputType == Enum.UserInputType.Touch then
+        local pos = input.Position
+        local ray = Camera:ViewportPointToRay(pos.X, pos.Y)
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { LP.Character }
+        local res = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+        if res and res.Instance then
+            local model = res.Instance:FindFirstAncestorOfClass("Model")
+            local plr = model and Players:GetPlayerFromCharacter(model)
+            if plr and isEnemy(plr) then
+                aimTarget = plr
+                updateLockCard()
+            end
+        end
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(plr)
+    if blips[plr] then blips[plr]:Destroy(); blips[plr] = nil end
+    if aimTarget == plr then aimTarget = nil; updateLockCard() end
+end)
+
+Players.PlayerAdded:Connect(function()
+    task.wait(1)
+    teamMode = detectTeamMode()
+    teamLabel.Text = "TEAM COLORS: " .. (teamMode and "ACTIVE" or "THREAT")
+    teamLabel.TextColor3 = teamMode and C.accent2 or C.dim
+end)
+
+local function dirText(ang)
+    if ang >= -45 and ang <= 45 then return "FRONT"
+    elseif ang > 45 and ang <= 135 then return "RIGHT"
+    elseif ang < -45 and ang >= -135 then return "LEFT"
+    else return "BEHIND" end
+end
+
+local frameCount = 0
+local function onFrame(dt)
+    if not running then return end
+    T += dt
+    frameCount += 1
+
+    if frameCount % 30 == 0 then
+        refreshScale()
+    end
+
+    sweepPivot.Rotation = (math.deg(CONFIG.SweepSpeed * T)) % 360
+
+    local myHRP = getHRP(LP)
+    if not myHRP then return end
+
+    local camCF  = Camera.CFrame
+    local lookV  = camCF.LookVector
+    local rightV = camCF.RightVector
+
+    local nearest, ndist = nil, math.huge
+    local enemyCount = 0
+    local seen = {}
+    local scale = (RSIZE / 2 - 10) / CONFIG.RadarRange
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if isEnemy(plr) then
+            local hrp = getHRP(plr)
+            if hrp then
+                enemyCount += 1
+                local rel  = hrp.Position - myHRP.Position
+                local dist = rel.Magnitude
+                local blip = getBlip(plr)
+                seen[plr] = true
+
+                if dist <= CONFIG.RadarRange then
+                    local fwd   = rel:Dot(lookV)
+                    local right = rel:Dot(rightV)
+                    local px, py = right * scale, -fwd * scale
+                    local mag  = math.sqrt(px*px + py*py)
+                    local maxR = RSIZE/2 - 10
+                    if mag > maxR then
+                        px = px / mag * maxR
+                        py = py / mag * maxR
+                    end
+                    blip.Position = UDim2.new(0.5, px, 0.5, py)
+                    blip.Visible = true
+
+                    if teamMode and plr.Team then
+                        blip.BackgroundColor3 = plr.TeamColor.Color
+                    else
+                        if dist < CONFIG.ThreatRange * 0.5 then
+                            blip.BackgroundColor3 = C.danger
+                        elseif dist < CONFIG.ThreatRange then
+                            blip.BackgroundColor3 = C.warn
+                        else
+                            blip.BackgroundColor3 = C.accent
+                        end
+                    end
+
+                    if plr == aimTarget then
+                        targetRing.Visible = true
+                        targetRing.Position = blip.Position
+                        local pulse = 1 + math.sin(T * 8) * 0.15
+                        targetRing.Size = UDim2.new(0, 18 * pulse, 0, 18 * pulse)
+                    end
+                else
+                    blip.Visible = false
+                end
+
+                if dist < ndist then ndist = dist; nearest = plr end
+            end
+        end
+    end
+
+    for plr, blip in pairs(blips) do
+        if not seen[plr] then blip.Visible = false end
+    end
+    if not aimTarget then targetRing.Visible = false end
+
+    headerRight.Text = string.format("SYS: LIVE | TGT: %02d", enemyCount)
+
+    if nearest and ndist <= CONFIG.RadarRange then
+        local hrp = getHRP(nearest)
+        if hrp then
+            local rel = hrp.Position - myHRP.Position
+            local ang = math.deg(math.atan2(rel:Dot(rightV), rel:Dot(lookV)))
+            nearName.Text = "NEAREST: " .. nearest.Name
+            nearInfo.Text = string.format("DIST: %d st | DIR: %s", math.floor(ndist), dirText(ang))
+            local pct = math.clamp(1 - (ndist / CONFIG.ThreatRange), 0, 1)
+            nearBar.Size = UDim2.new(pct, 0, 1, 0)
+            nearBar.BackgroundColor3 = pct > 0.6 and C.danger or (pct > 0.25 and C.warn or C.accent)
+            gaugeTxt.Text = string.format("%d%%", math.floor(pct * 100))
+            gaugeTxt.TextColor3 = pct > 0.6 and C.danger or (pct > 0.25 and C.warn or C.accent2)
+            gaugeStroke.Color = pct > 0.6 and C.danger or C.accent
+        end
+    else
+        nearName.Text = "NEAREST: NONE"
+        nearInfo.Text = "DIST: -- | DIR: --"
+        nearBar.Size = UDim2.new(0, 0, 1, 0)
+        gaugeTxt.Text = "0%"
+        gaugeTxt.TextColor3 = C.dim
+        gaugeStroke.Color = C.line
+    end
+
+    local activity = (nearest and ndist <= CONFIG.RadarRange) and math.clamp(1 - ndist/CONFIG.RadarRange, 0.15, 1) or 0.12
+    for i = 1, BAR_COUNT do
+        local wave = 0.5 + 0.5 * math.sin(T * 4 + i * 0.9)
+        local h = 4 + (44 * activity) * wave
+        bars[i].Size = UDim2.new(0, 6, 0, h)
+        local col = activity > 0.6 and C.danger or (activity > 0.3 and C.warn or C.accent)
+        bars[i].BackgroundColor3 = col:Lerp(C.accent, 0.35)
+        bars[i].BackgroundTransparency = 0.15 + (1 - wave) * 0.45
+    end
+
+    if nearest and ndist <= CONFIG.ThreatRange then
+        local hrp = getHRP(nearest)
+        if hrp then
+            local rel = hrp.Position - myHRP.Position
+            local ang = math.deg(math.atan2(rel:Dot(rightV), rel:Dot(lookV)))
+            showNotif(
+                "! THREAT DETECTED - " .. nearest.Name,
+                string.format("DIST: %d st | DIR: %s | LOCK: %s",
+                    math.floor(ndist), dirText(ang), aimTarget and aimTarget.Name or "--"),
+                C.danger
+            )
+        end
+    else
+        hideNotif()
+    end
+
+    if aimbotOn then
+        if not aimTarget or not aimTarget.Parent then
+            if CONFIG.AutoLockOnMissing then
+                local n, nd = findNearestEnemy(myHRP.Position)
+                if n and nd <= CONFIG.RadarRange then
+                    aimTarget = n
+                    updateLockCard()
+                end
+            end
+        end
+
+        if aimTarget then
+            local part = getAimPart(aimTarget)
+            if part then
+                local dist = (part.Position - Camera.CFrame.Position).Magnitude
+                if dist <= CONFIG.AimMaxDistance then
+                    setCameraScriptable(true)
+                    local desiredPos = camOffset and (myHRP.Position + camOffset) or Camera.CFrame.Position
+                    local desired = CFrame.lookAt(desiredPos, part.Position)
+                    Camera.CFrame = Camera.CFrame:Lerp(desired, CONFIG.AimSmoothing)
+                    updateLockCard()
+                else
+                    aimTarget = nil
+                    setCameraScriptable(false)
+                    updateLockCard()
+                end
+            else
+                aimTarget = nil
+                setCameraScriptable(false)
+                updateLockCard()
+            end
+        else
+            setCameraScriptable(false)
+        end
+    else
+        setCameraScriptable(false)
+    end
+end
+
+local conn = RunService.RenderStepped:Connect(function(dt)
+    local ok, err = pcall(onFrame, dt)
+    if not ok then
+        headerRight.Text = "ERR: " .. tostring(err):sub(1, 28)
+    end
+end)
+
+local api = {}
+api.Gui = gui
+api.Panel = panel
+api.Destroy = function()
+    running = false
+    if conn then conn:Disconnect() end
+    setCameraScriptable(false)
+    if gui then gui:Destroy() end
+end
+
+if getgenv then
+    getgenv().AegisHUD = api
+end
+
+task.spawn(function()
+    while running do
+        task.wait(0.5)
+    end
+end)
+
+print("[AEGIS v7] Ready. TeamMode:", teamMode)
