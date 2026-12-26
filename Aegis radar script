@@ -22,14 +22,14 @@ end
 
 -- CONFIG
 local CONFIG = {
-    RadarRange        = 160,
-    ThreatRange       = 75,
-    SweepSpeed        = 1.4,
-    AimSmoothing      = 0.18,
+    RadarRange        = 10000,  -- أقصى مدى كشف منطقي في Roblox (10,000 ستود)
+    ThreatRange       = 4000,   -- مدى إشعار الخطر والمقياس الدائري
+    SweepSpeed        = 1.4,    -- سرعة دوران خط المسح
+    AimSmoothing      = 0.18,   -- نعومة الأيمبوت (خفّضها قليلاً إن اهتزت الكاميرا)
     AimPart           = "Head",
-    TeamCheck         = true,
-    AimMaxDistance    = 550,
-    AutoLockOnMissing = true,
+    TeamCheck         = true,   -- تجاهل رفاق الفريق
+    AimMaxDistance    = 10000,  -- مدى الأيمبوت (يساوي مدى الرادار)
+    AutoLockOnMissing = false,  -- إيقافه إلزامي عند هذا المدى
     PanelW            = 660,
     PanelH            = 290,
 }
