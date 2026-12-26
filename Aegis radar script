@@ -1,10 +1,11 @@
 --==================================================================
--- AEGIS v7 // Horizontal Tactical HUD (Radar + Aimbot)
--- Pure ASCII (No UTF-8 symbols) - Mobile & PC Compatible
+-- ATHAR RADAR HUB // Radar + Sonar + Aimbot
+-- by: Redline core
+-- Pure ASCII - Mobile & PC Compatible
 --==================================================================
 
-if getgenv and getgenv().AegisHUD and getgenv().AegisHUD.Destroy then
-    pcall(getgenv().AegisHUD.Destroy)
+if getgenv and getgenv().AtharRadarHub and getgenv().AtharRadarHub.Destroy then
+    pcall(getgenv().AtharRadarHub.Destroy)
 end
 
 local Players          = game:GetService("Players")
@@ -20,16 +21,16 @@ if not Camera then
     Camera = Workspace.CurrentCamera
 end
 
--- CONFIG
+-- CONFIG (MAX LOGICAL RANGE)
 local CONFIG = {
-    RadarRange        = 10000,  -- أقصى مدى كشف منطقي في Roblox (10,000 ستود)
-    ThreatRange       = 4000,   -- مدى إشعار الخطر والمقياس الدائري
-    SweepSpeed        = 1.4,    -- سرعة دوران خط المسح
-    AimSmoothing      = 0.18,   -- نعومة الأيمبوت (خفّضها قليلاً إن اهتزت الكاميرا)
+    RadarRange        = 10000,
+    ThreatRange       = 4000,
+    SweepSpeed        = 1.4,
+    AimSmoothing      = 0.14,
     AimPart           = "Head",
-    TeamCheck         = true,   -- تجاهل رفاق الفريق
-    AimMaxDistance    = 10000,  -- مدى الأيمبوت (يساوي مدى الرادار)
-    AutoLockOnMissing = false,  -- إيقافه إلزامي عند هذا المدى
+    TeamCheck         = true,
+    AimMaxDistance    = 10000,
+    AutoLockOnMissing = false,
     PanelW            = 660,
     PanelH            = 290,
 }
@@ -95,7 +96,7 @@ end
 
 local pg = LP:WaitForChild("PlayerGui")
 local gui = inst("ScreenGui", {
-    Name = "AegisHUD_v7",
+    Name = "AtharRadarHub",
     ResetOnSpawn = false,
     IgnoreGuiInset = true,
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
@@ -136,13 +137,24 @@ local header = inst("Frame", {
 inst("UICorner", { CornerRadius = UDim.new(0, 12) }, header)
 
 inst("TextLabel", {
-    Size = UDim2.new(0, 240, 1, 0),
-    Position = UDim2.new(0, 12, 0, 0),
+    Size = UDim2.new(0, 240, 0, 15),
+    Position = UDim2.new(0, 12, 0, 3),
     BackgroundTransparency = 1,
-    Text = "[ AEGIS // TACTICAL HUD ]",
+    Text = "[ ATHAR RADAR HUB ]",
     Font = Enum.Font.Code,
-    TextSize = 13,
+    TextSize = 12,
     TextColor3 = C.accent,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, header)
+
+inst("TextLabel", {
+    Size = UDim2.new(0, 240, 0, 12),
+    Position = UDim2.new(0, 14, 0, 18),
+    BackgroundTransparency = 1,
+    Text = "by: Redline core",
+    Font = Enum.Font.Code,
+    TextSize = 9,
+    TextColor3 = C.dim,
     TextXAlignment = Enum.TextXAlignment.Left,
 }, header)
 
@@ -316,32 +328,64 @@ local nearBar = inst("Frame", {
 }, nearBarBg)
 inst("UICorner", { CornerRadius = UDim.new(1, 0) }, nearBar)
 
+-- SIGNAL ACTIVITY // SONAR PULSE
 inst("TextLabel", {
     Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 88),
-    BackgroundTransparency = 1, Text = "> SIGNAL ACTIVITY",
+    BackgroundTransparency = 1, Text = "> SIGNAL ACTIVITY // SONAR",
     Font = Enum.Font.Code, TextSize = 11, TextColor3 = C.accent,
     TextXAlignment = Enum.TextXAlignment.Left,
 }, midSection)
 
 local graphFrame = inst("Frame", {
     Size = UDim2.new(1, 0, 0, 54), Position = UDim2.new(0, 0, 0, 105),
-    BackgroundColor3 = C.bg, BackgroundTransparency = 0.25, BorderSizePixel = 0,
+    BackgroundColor3 = C.bg, BackgroundTransparency = 0.22, BorderSizePixel = 0,
+    ClipsDescendants = true,
 }, midSection)
 inst("UICorner", { CornerRadius = UDim.new(0, 6) }, graphFrame)
-inst("UIStroke", { Color = C.line, Thickness = 1, Transparency = 0.5 }, graphFrame)
+local graphStroke = inst("UIStroke", { Color = C.line, Thickness = 1, Transparency = 0.5 }, graphFrame)
 
-local bars = {}
-local BAR_COUNT = 16
-for i = 1, BAR_COUNT do
-    local bw, gap = 6, 4
-    bars[i] = inst("Frame", {
-        Size = UDim2.new(0, bw, 0, 4),
-        Position = UDim2.new(0, 8 + (i-1)*(bw+gap), 1, -6),
-        AnchorPoint = Vector2.new(0, 1),
-        BackgroundColor3 = C.accent,
+inst("Frame", {
+    Size = UDim2.new(1, -12, 0, 1),
+    Position = UDim2.new(0, 6, 0.5, 0),
+    BackgroundColor3 = C.accent, BackgroundTransparency = 0.88, BorderSizePixel = 0,
+}, graphFrame)
+inst("Frame", {
+    Size = UDim2.new(0, 1, 1, -8),
+    Position = UDim2.new(0.5, 0, 0, 4),
+    BackgroundColor3 = C.accent, BackgroundTransparency = 0.88, BorderSizePixel = 0,
+}, graphFrame)
+
+local sonarRings = {}
+for i = 1, 4 do
+    local ring = inst("Frame", {
+        Size = UDim2.new(0, 0, 0, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        BackgroundTransparency = 1,
         BorderSizePixel = 0,
     }, graphFrame)
+    inst("UICorner", { CornerRadius = UDim.new(1, 0) }, ring)
+    local stroke = inst("UIStroke", { Color = C.accent, Thickness = 1.2, Transparency = 0.4 }, ring)
+    sonarRings[i] = { frame = ring, stroke = stroke, phase = (i - 1) / 4 }
 end
+
+local emitterDot = inst("Frame", {
+    Size = UDim2.new(0, 5, 0, 5),
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    BackgroundColor3 = C.accent2,
+    BorderSizePixel = 0,
+}, graphFrame)
+inst("UICorner", { CornerRadius = UDim.new(1, 0) }, emitterDot)
+
+local signalReadout = inst("TextLabel", {
+    Size = UDim2.new(0, 70, 0, 14),
+    Position = UDim2.new(1, -74, 0, 3),
+    BackgroundTransparency = 1,
+    Text = "SIG: 12%",
+    Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.dim,
+    TextXAlignment = Enum.TextXAlignment.Right,
+}, graphFrame)
 
 local lockCard = inst("Frame", {
     Size = UDim2.new(1, 0, 0, 54), Position = UDim2.new(0, 0, 0, 167),
@@ -422,7 +466,7 @@ local teamLabel = inst("TextLabel", {
 }, rightSection)
 local statusLine = inst("TextLabel", {
     Size = UDim2.new(1, 0, 0, 15), Position = UDim2.new(0, 0, 0, 165),
-    BackgroundTransparency = 1, Text = "AUTO-LOCK: ON",
+    BackgroundTransparency = 1, Text = "AUTO-LOCK: OFF",
     Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.dim,
     TextXAlignment = Enum.TextXAlignment.Left,
 }, rightSection)
@@ -556,8 +600,7 @@ local function updateLockCard()
             return
         end
     end
-    lockName.
-        lockName.Text = "--"
+    lockName.Text = "--"
     lockName.TextColor3 = C.text
     lockDist.Text = "DIST: --"
     lockStroke.Color = C.line
@@ -616,7 +659,7 @@ local function getBlip(plr)
     return b
 end
 
--- DRAG SYSTEM (WORKS FOR TOUCH AND MOUSE)
+-- DRAG SYSTEM (TOUCH + MOUSE)
 local function startDrag(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
        or input.UserInputType == Enum.UserInputType.Touch then
@@ -665,6 +708,20 @@ local function bindButton(btn, fn)
     end)
 end
 
+local function findNearestEnemy(myPos)
+    local best, bd = nil, math.huge
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if isEnemy(plr) then
+            local hrp = getHRP(plr)
+            if hrp then
+                local d = (hrp.Position - myPos).Magnitude
+                if d < bd then bd = d; best = plr end
+            end
+        end
+    end
+    return best, bd
+end
+
 bindButton(toggleBtn, function()
     aimbotOn = not aimbotOn
     toggleBtn.Text = "AIMBOT : " .. (aimbotOn and "ON" or "OFF")
@@ -679,20 +736,6 @@ bindButton(toggleBtn, function()
         updateLockCard()
     end
 end)
-
-local function findNearestEnemy(myPos)
-    local best, bd = nil, math.huge
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if isEnemy(plr) then
-            local hrp = getHRP(plr)
-            if hrp then
-                local d = (hrp.Position - myPos).Magnitude
-                if d < bd then bd = d; best = plr end
-            end
-        end
-    end
-    return best, bd
-end
 
 bindButton(lockBtn, function()
     local myHRP = getHRP(LP)
@@ -719,7 +762,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
         local params = RaycastParams.new()
         params.FilterType = Enum.RaycastFilterType.Exclude
         params.FilterDescendantsInstances = { LP.Character }
-        local res = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+        local res = Workspace:Raycast(ray.Origin, ray.Direction * 10000, params)
         if res and res.Instance then
             local model = res.Instance:FindFirstAncestorOfClass("Model")
             local plr = model and Players:GetPlayerFromCharacter(model)
@@ -854,16 +897,50 @@ local function onFrame(dt)
         gaugeStroke.Color = C.line
     end
 
-    local activity = (nearest and ndist <= CONFIG.RadarRange) and math.clamp(1 - ndist/CONFIG.RadarRange, 0.15, 1) or 0.12
-    for i = 1, BAR_COUNT do
-        local wave = 0.5 + 0.5 * math.sin(T * 4 + i * 0.9)
-        local h = 4 + (44 * activity) * wave
-        bars[i].Size = UDim2.new(0, 6, 0, h)
-        local col = activity > 0.6 and C.danger or (activity > 0.3 and C.warn or C.accent)
-        bars[i].BackgroundColor3 = col:Lerp(C.accent, 0.35)
-        bars[i].BackgroundTransparency = 0.15 + (1 - wave) * 0.45
+    -- ACTIVITY SCORE FOR SONAR
+    local activity = 0.12
+    if nearest then
+        if ndist <= CONFIG.ThreatRange then
+            activity = math.clamp(1 - ndist / CONFIG.ThreatRange, 0.25, 1)
+        elseif ndist <= CONFIG.RadarRange then
+            activity = math.clamp(0.12 + 0.13 * (1 - ndist / CONFIG.RadarRange), 0.12, 0.25)
+        end
     end
 
+    -- SONAR PULSE INSIDE SIGNAL ACTIVITY BOX
+    local pulseSpeed = 0.45 + activity * 1.35
+    local maxSize = 50
+    local baseCol = activity > 0.65 and C.danger or (activity > 0.35 and C.warn or C.accent)
+
+    for _, r in ipairs(sonarRings) do
+        r.phase = (r.phase + dt * pulseSpeed) % 1
+        local life = r.phase
+        local size = maxSize * life
+        local envelope = math.sin(life * math.pi)
+
+        r.frame.Size = UDim2.new(0, size, 0, size)
+        r.stroke.Color = baseCol
+        r.stroke.Thickness = 1 + activity * 1.6
+        r.stroke.Transparency = 1 - (envelope * (0.35 + activity * 0.55))
+    end
+
+    local glowPulse = 0.6 + 0.4 * math.sin(T * (4 + activity * 10))
+    emitterDot.BackgroundColor3 = baseCol
+    emitterDot.Size = UDim2.new(0, 4 + activity * 4, 0, 4 + activity * 4)
+    emitterDot.BackgroundTransparency = 1 - (0.35 + activity * 0.55) * glowPulse
+
+    signalReadout.Text = string.format("SIG: %d%%", math.floor(activity * 100))
+    signalReadout.TextColor3 = baseCol
+
+    if activity > 0.85 then
+        graphFrame.BackgroundColor3 = Color3.fromRGB(55, 8, 14):Lerp(Color3.fromRGB(8, 26, 36), 0.5 + 0.5 * math.sin(T * 12))
+        graphStroke.Color = C.danger
+    else
+        graphFrame.BackgroundColor3 = C.bg
+        graphStroke.Color = C.line
+    end
+
+    -- NOTIFICATIONS
     if nearest and ndist <= CONFIG.ThreatRange then
         local hrp = getHRP(nearest)
         if hrp then
@@ -880,6 +957,7 @@ local function onFrame(dt)
         hideNotif()
     end
 
+    -- AIMBOT
     if aimbotOn then
         if not aimTarget or not aimTarget.Parent then
             if CONFIG.AutoLockOnMissing then
@@ -937,7 +1015,7 @@ api.Destroy = function()
 end
 
 if getgenv then
-    getgenv().AegisHUD = api
+    getgenv().AtharRadarHub = api
 end
 
 task.spawn(function()
@@ -946,4 +1024,4 @@ task.spawn(function()
     end
 end)
 
-print("[AEGIS v7] Ready. TeamMode:", teamMode)
+print("[ATHAR RADAR HUB] Ready. by: Redline core | TeamMode:", teamMode)
